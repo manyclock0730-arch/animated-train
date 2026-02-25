@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>哺乳類クイズ - 緊張感MAX</title>
+<style>
+body {
+  text-align:center;
+  font-family:sans-serif;
+  margin:0;
+  background:#111;
+  color:#eee;
+  transition:background 0.2s;
+}
+
+#choices { display:flex; flex-wrap:wrap; justify-content:center; }
+
+img {
+  width:40vw;
+  max-width:150px;
+  margin:5px;
+  border:3px solid transparent;
+  border-radius:10px;
+  cursor:pointer;
+  transition:0.2s;
+}
+
+img.selected {
+  border-color:#00ff88;
+  transform:scale(1.05);
+}
+
+button {
+  margin:10px;
+  padding:8px 16px;
+  font-size:16px;
+}
+
+#timer {
+  font-size:1.4em;
+  margin:5px;
+  transition:0.2s;
+}
+
+.danger {
+  color:#ff2222;
+  animation:blink 0.5s infinite;
+}
+
+@keyframes blink {
+  50% { opacity:0.2; }
+}
+
+.flash {
+  animation:flashRed 0.2s alternate 3;
+}
+
+@keyframes flashRed {
+  from { background:#300; }
+  to { background:#800; }
+}
+
+.heartbeat {
+  animation:heartbeat 0.6s infinite;
+}
+
+@keyframes heartbeat {
+  0% { transform:scale(1); }
+  50% { transform:scale(1.03); }
+  100% { transform:scale(1); }
+}
+
+.rank { font-size:2em; margin-top:20px; }
+#message { min-height:70px; white-space:pre-line; }
+</style>
+</head>
+<body>
+
+<h1>🧠 哺乳類クイズ - 緊張感MAX</h1>
+<div id="status"></div>
+<div id="timer"></div>
+<h2 id="question"></h2>
+<div id="choices"></div>
+<p id="message"></p>
+<button id="nextBtn" style="display:none;" onclick="nextQuestion()">次へ</button>
+
+<script>
+
+let TIME_LIMIT = 25;
+let timer, timeLeft;
+
+let originalQuiz = [
+
+{
+  question: "自切する哺乳類はどれ？",
+  explanation: "リスの一部は尾の皮膚が抜けることがあり、アフリカトゲネズミは皮膚がちぎれても再生する能力を持つ。",
+  choices: [
+    { name: "リス", img: "https://upload.wikimedia.org/wikipedia/commons/0/0b/Sciurus_vulgaris_Luc_Viatour.jpg" },
+    { name: "ビントロング", img: "https://upload.wikimedia.org/wikipedia/commons/4/48/Binturong.jpg" },
+    { name: "アライグマ", img: "https://upload.wikimedia.org/wikipedia/commons/0/0c/Raccoon_-_bandit.jpg" },
+    { name: "アフリカトゲネズミ", img: "https://upload.wikimedia.org/wikipedia/commons/6/63/African_spiny_mouse.jpg" }
+  ],
+  answer: ["リス","アフリカトゲネズミ"]
+},
+
+{
+  question: "毒を持つ哺乳類はどれ？",
+  explanation: "カモノハシのオスは後肢に毒棘を持ち、スローロリスとソレノドンも毒を持つ。",
+  choices: [
+    { name: "カモノハシ", img: "https://upload.wikimedia.org/wikipedia/commons/3/32/Platypus_BW.jpg" },
+    { name: "ナミチスイコウモリ", img: "https://upload.wikimedia.org/wikipedia/commons/f/f2/Nycteris_thebaica.jpg" },
+    { name: "スローロリス", img: "https://upload.wikimedia.org/wikipedia/commons/1/18/Slow_loris_cropped.jpg" },
+    { name: "ソレノドン", img: "https://upload.wikimedia.org/wikipedia/commons/5/55/Solenodon_cubanus2.jpg" },
+    { name: "バビルサ", img: "https://upload.wikimedia.org/wikipedia/commons/8/87/Baby_Babirusa.jpg" },
+    { name: "ラーテル", img: "https://upload.wikimedia.org/wikipedia/commons/e/e5/Mellivora_capensis_01.jpg" }
+  ],
+  answer: ["カモノハシ","スローロリス","ソレノドン"]
+},
+
+{
+  question: "着床遅延する哺乳類はどれ？",
+  explanation: "オコジョやナミチスイコウモリ、カンガルー類は着床遅延を行う。",
+  choices: [
+    { name: "オコジョ", img: "https://upload.wikimedia.org/wikipedia/commons/7/7b/Weasel.JPG" },
+    { name: "ナミチスイコウモリ", img: "https://upload.wikimedia.org/wikipedia/commons/f/f2/Nycteris_thebaica.jpg" },
+    { name: "ラッコ", img: "https://upload.wikimedia.org/wikipedia/commons/1/19/Enhydra_lutris_cropped.jpg" },
+    { name: "オオカンガルー", img: "https://upload.wikimedia.org/wikipedia/commons/0/0e/Macropus_rufus_-Red_Kangaroo-8.jpg" },
+    { name: "ヌー", img: "https://upload.wikimedia.org/wikipedia/commons/0/01/Wildebeest_cropped.jpg" },
+    { name: "オオヤマネコ", img: "https://upload.wikimedia.org/wikipedia/commons/e/e2/Lynx_lynx_cropped.jpg" },
+    { name: "アジアゾウ", img: "https://upload.wikimedia.org/wikipedia/commons/6/63/Asian_elephant_cropped.jpg" }
+  ],
+  answer: ["オコジョ","ナミチスイコウモリ","オオカンガルー"]
+}
+
+];
+
+let quiz=[...originalQuiz].sort(()=>Math.random()-0.5);
+let current=0, score=0, combo=0, maxCombo=0;
+let selected=[], wrongQuestions=[];
+let highScore=localStorage.getItem("mammalHighScore")||0;
+
+function updateStatus(){
+  document.getElementById("status").innerHTML=
+  `スコア:${score}/${originalQuiz.length}｜コンボ:${combo}｜ハイスコア:${highScore}`;
+}
+
+function startTimer(){
+  timeLeft=TIME_LIMIT;
+  const timerEl=document.getElementById("timer");
+  timerEl.classList.remove("danger");
+  document.body.classList.remove("heartbeat");
+
+  timer=setInterval(()=>{
+    timeLeft--;
+    timerEl.textContent=`⏳ 残り ${timeLeft} 秒`;
+
+    if(timeLeft<=5){
+      timerEl.classList.add("danger");
+      document.body.classList.add("heartbeat");
+    }
+
+    if(timeLeft<=3){
+      document.body.classList.add("flash");
+      setTimeout(()=>document.body.classList.remove("flash"),200);
+    }
+
+    if(timeLeft<=0){
+      clearInterval(timer);
+      autoMiss();
+    }
+
+  },1000);
+}
+
+function showQuestion(){
+  selected=[];
+  document.getElementById("message").textContent="";
+  document.getElementById("nextBtn").style.display="none";
+
+  const q=quiz[current];
+  document.getElementById("question").textContent=q.question;
+  updateStatus();
+
+  const div=document.getElementById("choices");
+  div.innerHTML="";
+  [...q.choices].sort(()=>Math.random()-0.5).forEach(item=>{
+    const img=document.createElement("img");
+    img.src=item.img;
+    img.alt=item.name;
+    img.onclick=()=>toggleSelect(img,item.name);
+    div.appendChild(img);
+  });
+
+  const btn=document.createElement("button");
+  btn.textContent="答え合わせ";
+  btn.onclick=checkAnswer;
+  div.appendChild(document.createElement("br"));
+  div.appendChild(btn);
+
+  startTimer();
+}
+
+function toggleSelect(img,name){
+  if(selected.includes(name)){
+    selected=selected.filter(c=>c!==name);
+    img.classList.remove("selected");
+  }else{
+    selected.push(name);
+    img.classList.add("selected");
+  }
+}
+
+function checkAnswer(){
+  clearInterval(timer);
+  document.body.classList.remove("heartbeat");
+
+  const q=quiz[current];
+  const correct=new Set(q.answer);
+  const sel=new Set(selected);
+
+  const ok=correct.size===sel.size &&
+           [...correct].every(c=>sel.has(c));
+
+  if(ok){
+    score++; combo++; maxCombo=Math.max(maxCombo,combo);
+    document.getElementById("message").textContent=`✅ 正解\n${q.explanation}`;
+  }else{
+    combo=0; wrongQuestions.push(q);
+    document.body.style.background="#400";
+    setTimeout(()=>document.body.style.background="#111",300);
+    document.getElementById("message").textContent=
+    `❌ 不正解\n正解:${q.answer.join(", ")}\n${q.explanation}`;
+  }
+
+  updateStatus();
+  document.getElementById("nextBtn").style.display="inline-block";
+}
+
+function autoMiss(){
+  combo=0;
+  wrongQuestions.push(quiz[current]);
+  document.body.style.background="#600";
+  setTimeout(()=>document.body.style.background="#111",300);
+  document.getElementById("message").textContent="⏰ 時間切れ！";
+  document.getElementById("nextBtn").style.display="inline-block";
+}
+
+function nextQuestion(){
+  current++;
+  if(current<quiz.length) showQuestion();
+  else finishQuiz();
+}
+
+function finishQuiz(){
+  let accuracy=Math.round(score/originalQuiz.length*100);
+
+  if(score>highScore){
+    localStorage.setItem("mammalHighScore",score);
+  }
+
+  let rank="C";
+  if(accuracy>=90) rank="S";
+  else if(accuracy>=75) rank="A";
+  else if(accuracy>=60) rank="B";
+
+  document.body.innerHTML=`
+  <h1>研究終了</h1>
+  <p>スコア:${score}/${originalQuiz.length}</p>
+  <p>正答率:${accuracy}%</p>
+  <p>最大コンボ:${maxCombo}</p>
+  <div class="rank">ランク:${rank}</div>
+  <button onclick="location.reload()">もう一度挑戦</button>
+  `;
+}
+
+showQuestion();
+
+</script>
+</body>
+</html>
